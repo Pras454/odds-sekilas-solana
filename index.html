@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odds Sekilas Solana — Perps Funding & Prediction Odds</title>
+<meta name="description" content="Read-only Solana dashboard: perpetual funding rates and prediction-market odds at a glance, with per-item alerts. No wallet, no trading.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Odds Sekilas <span>Solana</span></h1>
+  <p class="tagline">Perps funding &amp; prediction odds at a glance — read-only, no wallet, no trading.</p>
+  <div class="statusbar">
+    <span id="conn-badge" class="badge neutral">connecting…</span>
+    <span id="updated" class="muted">not updated yet</span>
+    <button id="refresh" type="button">Refresh now</button>
+    <label class="muted">auto-refresh
+      <select id="interval">
+        <option value="0">off</option>
+        <option value="30" selected>30s</option>
+        <option value="60">60s</option>
+      </select>
+    </label>
+  </div>
+  <div id="alert-banner" class="alert-banner" hidden></div>
+</header>
+
+<main>
+  <section aria-labelledby="perps-h">
+    <h2 id="perps-h">Perpetuals — price &amp; funding <span class="muted">(Drift, Solana)</span></h2>
+    <div id="perps" class="grid"></div>
+    <p class="note">Funding is shown as the hourly rate Drift reports; positive funding means longs pay shorts. Set an alert on any card to be notified when funding crosses your threshold.</p>
+  </section>
+
+  <section aria-labelledby="pred-h">
+    <h2 id="pred-h">Prediction markets — implied probability</h2>
+    <div id="predictions" class="grid"></div>
+    <p class="note">Each card shows the market-implied probability of the leading outcome. Set an alert to be notified when a probability moves past your threshold.</p>
+  </section>
+
+  <section aria-labelledby="alerts-h">
+    <h2 id="alerts-h">My alerts</h2>
+    <div id="alerts" class="alerts"><p class="muted">No alerts yet. Use “Set alert” on any card.</p></div>
+  </section>
+</main>
+
+<footer>
+  <p><strong>Read-only by design.</strong> Odds Sekilas never connects a wallet, never signs transactions, and never moves funds. It only reads public market data. Data labelled <span class="badge live">LIVE</span> came from a public API just now; data labelled <span class="badge fallback">FALLBACK</span> is a clearly marked sample shown only when an API is unreachable — never presented as live.</p>
+  <p class="muted">Built during the Solana Perps and Prediction Markets hackathon. Not financial advice.</p>
+</footer>
+
+<template id="card-template">
+  <article class="card">
+    <div class="card-head">
+      <h3 class="card-title"></h3>
+      <span class="badge src"></span>
+    </div>
+    <div class="card-main"></div>
+    <div class="card-sub muted"></div>
+    <div class="card-actions">
+      <button type="button" class="set-alert">Set alert</button>
+    </div>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
