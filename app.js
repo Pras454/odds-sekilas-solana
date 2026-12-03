@@ -2,20 +2,20 @@
 /*
  * Odds Sekilas Solana — read-only dashboard.
  * Sources (public, no keys, no wallet):
- *  - Drift data API (Solana perps + prediction markets): https://data.api.drift.trade
- *  - Polymarket Gamma API (prediction odds fallback context): https://gamma-api.polymarket.com
+ *  - Velocity data API (Solana perps): https://data.velocity.exchange/stats/markets
+ *  - Polymarket Gamma API (prediction odds): https://gamma-api.polymarket.com
  * Every value is labelled LIVE only when it just came from an API response.
  * If an API is unreachable, a clearly labelled FALLBACK sample is shown instead.
  */
 
-const PERP_SYMBOLS = ["SOL-PERP", "BTC-PERP", "ETH-PERP", "JUP-PERP"];
+const PERP_SYMBOLS = ["SOL-PERP", "BTC-PERP", "ETH-PERP", "HYPE-PERP"];
 
 // Sample data used ONLY when an API cannot be reached. Always labelled FALLBACK.
 const FALLBACK_PERPS = [
   { symbol: "SOL-PERP", price: 0, fundingHourlyPct: 0.0012 },
   { symbol: "BTC-PERP", price: 0, fundingHourlyPct: -0.0008 },
   { symbol: "ETH-PERP", price: 0, fundingHourlyPct: 0.0005 },
-  { symbol: "JUP-PERP", price: 0, fundingHourlyPct: 0.0021 },
+  { symbol: "HYPE-PERP", price: 0, fundingHourlyPct: 0.0021 },
 ];
 const FALLBACK_PREDICTIONS = [
   { question: "Sample market (API unreachable)", outcome: "Yes", probability: 0.5, volume: 0 },
@@ -46,23 +46,25 @@ async function fetchJSON(url, timeoutMs = 8000) {
   } finally { clearTimeout(t); }
 }
 
-/* ---------- Drift perps ---------- */
-async function fetchDriftPerps() {
-  // Drift's public data API returns per-market stats including oracle/mark
-  // prices and funding. Field names have shifted across versions, so parse
-  // defensively and only keep markets we can actually read numbers from.
-  const data = await fetchJSON("https://data.api.drift.trade/stats/markets");
+/* ---------- Velocity perps (Solana) ---------- */
+async function fetchVelocityPerps() {
+  // Velocity's public Data API returns per-market stats including oracle/mark
+  // prices and funding. Verified live 2026-12-03: { success, markets: [...] }
+  // with fundingRate as { long, short } hourly fractions (e.g. "0.000092").
+  const data = await fetchJSON("https://data.velocity.exchange/stats/markets");
   const rows = Array.isArray(data) ? data : (data.markets || data.data || []);
   const out = [];
   for (const r of rows) {
     const symbol = r.symbol || r.name || r.marketName || "";
     if (!PERP_SYMBOLS.includes(symbol)) continue;
-    const price = num(r.oraclePrice ?? r.markPrice ?? r.price ?? r.lastPrice);
-    // Funding may arrive as a decimal fraction, a percent, or a 1e9-scaled int.
-    let funding = num(r.fundingRate ?? r.funding ?? r.hourlyFundingRate);
-    if (funding === null) continue;
+    if (r.marketType && r.marketType !== "perp") continue;
+    if (r.status && r.status !== "active") continue;
+    const price = num(r.markPrice ?? r.oraclePrice ?? r.price ?? r.lastPrice);
+    const fr = r.fundingRate;
+    let funding = num((fr && typeof fr === "object" ? fr.long : fr) ?? r.funding ?? r.hourlyFundingRate);
+    if (price === null || price <= 0 || funding === null) continue;
     if (Math.abs(funding) > 1) funding = funding / 1e9; // scaled integer form
-    out.push({ symbol, price: price ?? 0, fundingHourlyPct: funding * 100 });
+    out.push({ symbol, price, fundingHourlyPct: funding * 100 });
   }
   if (!out.length) throw new Error("no readable perp markets");
   // Keep a stable order.
@@ -77,24 +79,24 @@ function num(v) {
 }
 
 /* ---------- Prediction markets ---------- */
-async function fetchDriftPredictions() {
-  const data = await fetchJSON("https://data.api.drift.trade/stats/markets");
+async function fetchVelocityPredictions() {
+  const data = await fetchJSON("https://data.velocity.exchange/stats/markets");
   const rows = Array.isArray(data) ? data : (data.markets || data.data || []);
   const out = [];
   for (const r of rows) {
     const symbol = r.symbol || r.name || "";
     const isPrediction = /-BET$/.test(symbol) || r.marketType === "prediction" || r.isPrediction === true;
     if (!isPrediction) continue;
-    const p = num(r.oraclePrice ?? r.markPrice ?? r.price);
+    const p = num(r.markPrice ?? r.oraclePrice ?? r.price);
     if (p === null || p < 0 || p > 1) continue;
     out.push({
       question: prettyBetName(symbol),
       outcome: "Yes",
       probability: p,
-      volume: num(r.volume24h ?? r.volume) ?? 0,
+      volume: num(r.quoteVolume ?? r.volume24h ?? r.volume) ?? 0,
     });
   }
-  if (!out.length) throw new Error("no drift prediction markets");
+  if (!out.length) throw new Error("no velocity prediction markets");
   return out.slice(0, 8);
 }
 
@@ -157,7 +159,7 @@ function renderPerps(live) {
     const card = makeCard(
       m.symbol, live,
       `${fmtPrice(m.price)} <span class="${cls}" style="font-size:15px">${fmtFunding(m.fundingHourlyPct)}</span>`,
-      live ? "funding (longs pay shorts when positive)" : "sample values — Drift API unreachable",
+      live ? "Velocity funding (longs pay shorts when positive)" : "sample values — Velocity API unreachable",
       () => promptAlert("perp", m.symbol, "funding %/h", m.fundingHourlyPct)
     );
     wrap.appendChild(card);
@@ -265,7 +267,7 @@ async function refresh() {
   let liveCount = 0;
 
   try {
-    state.perps = await fetchDriftPerps();
+    state.perps = await fetchVelocityPerps();
     renderPerps(true);
     liveCount++;
   } catch {
@@ -274,13 +276,13 @@ async function refresh() {
   }
 
   try {
-    state.predictions = await fetchDriftPredictions();
-    renderPredictions(true, "Drift prediction markets (Solana)");
+    state.predictions = await fetchVelocityPredictions();
+    renderPredictions(true, "Velocity prediction markets (Solana)");
     liveCount++;
   } catch {
     try {
       state.predictions = await fetchPolymarket();
-      renderPredictions(true, "Polymarket (shown while Drift prediction feed is unavailable)");
+      renderPredictions(true, "Polymarket (shown while Velocity prediction feed is unavailable)");
       liveCount++;
     } catch {
       state.predictions = FALLBACK_PREDICTIONS;
