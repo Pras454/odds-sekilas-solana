@@ -6,8 +6,8 @@ Built during the **Solana Perps and Prediction Markets hackathon** (December 202
 
 ## What it does
 
-- **Perps section** — SOL, BTC, ETH and JUP perpetuals from Drift (Solana): oracle/mark price plus the hourly funding rate, colour-coded so you can see at a glance whether longs or shorts are paying.
-- **Prediction section** — market-implied probabilities with a probability bar, sourced from Drift prediction markets on Solana, with Polymarket as a clearly labelled secondary source when the Drift prediction feed is unavailable.
+- **Perps section** — SOL, BTC, ETH and HYPE perpetuals from Velocity (Solana): mark price plus the hourly funding rate, colour-coded so you can see at a glance whether longs or shorts are paying.
+- **Prediction section** — market-implied probabilities with a probability bar, sourced from Velocity prediction markets on Solana when available, with Polymarket as a clearly labelled secondary source when the Velocity prediction feed is unavailable.
 - **Per-item alerts** — set a threshold on any card (funding %/h or probability %). Alerts are stored in your browser and re-arm automatically after the value falls back below the threshold.
 - **Honest data labelling** — every card is marked `LIVE` only when its value just came from a public API. If an API is unreachable, the card shows `FALLBACK` sample data instead of pretending to be live.
 
@@ -28,7 +28,7 @@ No build step, no dependencies, no API keys.
 
 ## Data sources
 
-- Drift data API — `https://data.api.drift.trade/stats/markets`
+- Velocity Data API — `https://data.velocity.exchange/stats/markets`
 - Polymarket Gamma API — `https://gamma-api.polymarket.com/markets`
 
 ## Files
