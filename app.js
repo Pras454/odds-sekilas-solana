@@ -2,7 +2,9 @@
 /*
  * Odds Sekilas Solana — read-only dashboard.
  * Sources (public, no keys, no wallet):
- *  - Velocity data API (Solana perps): https://data.velocity.exchange/stats/markets
+ *  - Pacifica API (Solana perps): https://api.pacifica.fi/api/v1/info/prices
+ *    (Velocity's Data API was tried first; it sends no CORS header for
+ *    third-party origins, so browsers cannot read it from a static page.)
  *  - Polymarket Gamma API (prediction odds): https://gamma-api.polymarket.com
  * Every value is labelled LIVE only when it just came from an API response.
  * If an API is unreachable, a clearly labelled FALLBACK sample is shown instead.
@@ -46,28 +48,24 @@ async function fetchJSON(url, timeoutMs = 8000) {
   } finally { clearTimeout(t); }
 }
 
-/* ---------- Velocity perps (Solana) ---------- */
-async function fetchVelocityPerps() {
-  // Velocity's public Data API returns per-market stats including oracle/mark
-  // prices and funding. Verified live 2026-12-03: { success, markets: [...] }
-  // with fundingRate as { long, short } hourly fractions (e.g. "0.000092").
-  const data = await fetchJSON("https://data.velocity.exchange/stats/markets");
-  const rows = Array.isArray(data) ? data : (data.markets || data.data || []);
+/* ---------- Pacifica perps (Solana) ---------- */
+async function fetchPacificaPerps() {
+  // Pacifica's public prices endpoint returns mark/oracle prices and the
+  // hourly funding fraction for every perp market, with CORS open.
+  // Verified live 2026-12-08: { success, data: [{ symbol, mark, funding }] }
+  const data = await fetchJSON("https://api.pacifica.fi/api/v1/info/prices");
+  const rows = Array.isArray(data) ? data : (data.data || data.markets || []);
+  const wanted = PERP_SYMBOLS.map((x) => x.replace(/-PERP$/, ""));
   const out = [];
   for (const r of rows) {
-    const symbol = r.symbol || r.name || r.marketName || "";
-    if (!PERP_SYMBOLS.includes(symbol)) continue;
-    if (r.marketType && r.marketType !== "perp") continue;
-    if (r.status && r.status !== "active") continue;
-    const price = num(r.markPrice ?? r.oraclePrice ?? r.price ?? r.lastPrice);
-    const fr = r.fundingRate;
-    let funding = num((fr && typeof fr === "object" ? fr.long : fr) ?? r.funding ?? r.hourlyFundingRate);
+    const base = r.symbol || "";
+    if (!wanted.includes(base)) continue;
+    const price = num(r.mark ?? r.oracle ?? r.mid);
+    const funding = num(r.funding);
     if (price === null || price <= 0 || funding === null) continue;
-    if (Math.abs(funding) > 1) funding = funding / 1e9; // scaled integer form
-    out.push({ symbol, price, fundingHourlyPct: funding * 100 });
+    out.push({ symbol: base + "-PERP", price, fundingHourlyPct: funding * 100 });
   }
-  if (!out.length) throw new Error("no readable perp markets");
-  // Keep a stable order.
+  if (out.length < wanted.length) throw new Error("missing perp markets");
   out.sort((a, b) => PERP_SYMBOLS.indexOf(a.symbol) - PERP_SYMBOLS.indexOf(b.symbol));
   return out;
 }
@@ -159,7 +157,7 @@ function renderPerps(live) {
     const card = makeCard(
       m.symbol, live,
       `${fmtPrice(m.price)} <span class="${cls}" style="font-size:15px">${fmtFunding(m.fundingHourlyPct)}</span>`,
-      live ? "Velocity funding (longs pay shorts when positive)" : "sample values — Velocity API unreachable",
+      live ? "Pacifica funding (longs pay shorts when positive)" : "sample values — Pacifica API unreachable",
       () => promptAlert("perp", m.symbol, "funding %/h", m.fundingHourlyPct)
     );
     wrap.appendChild(card);
@@ -267,7 +265,7 @@ async function refresh() {
   let liveCount = 0;
 
   try {
-    state.perps = await fetchVelocityPerps();
+    state.perps = await fetchPacificaPerps();
     renderPerps(true);
     liveCount++;
   } catch {
